@@ -103,7 +103,8 @@ public static class ExperimentalXRBuilder
 
     // The DEMs parent is rotated 180 degrees about Y and scaled (1e-4, 5e-3, 1e-4), so a vertex at
     // (-x, 2h, -y) metres lands at (x / 10 km, h / 100 m, y / 10 km): the radargrams' frame.
-    static Mesh HeightfieldMesh(byte[] bytes, System.Func<float, Color> colour)
+    // With flat, vertices go straight into the Antarctica frame at y = 0, giving just the grid's footprint.
+    static Mesh HeightfieldMesh(byte[] bytes, System.Func<float, Color> colour, bool flat = false)
     {
         using var reader = new BinaryReader(new MemoryStream(bytes));
         int nx = reader.ReadInt32(), ny = reader.ReadInt32();
@@ -117,7 +118,8 @@ public static class ExperimentalXRBuilder
                 float h = reader.ReadSingle();
                 if (float.IsNaN(h)) { index[j * nx + i] = -1; continue; }
                 index[j * nx + i] = vertices.Count;
-                vertices.Add(new Vector3(-(x0 + i * dx), 2 * h, -(y0 + j * dy)));
+                float x = x0 + i * dx, y = y0 + j * dy;
+                vertices.Add(flat ? new Vector3(x / 1e4f, 0, y / 1e4f) : new Vector3(-x, 2 * h, -y));
                 colours.Add(colour(h));
             }
 
@@ -149,14 +151,16 @@ public static class ExperimentalXRBuilder
 
     static DepthPlane BuildDepthPlane(Transform antarctica)
     {
-        var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
-        go.name = "Depth Plane";
-        Object.DestroyImmediate(go.GetComponent<Collider>());
+        // Clipped to the ice-shelf outline: the surface grid's footprint, flattened.
+        var bytes = AssetDatabase.LoadAssetAtPath<TextAsset>($"{DemFolder}/Data/IBCSO_RossIceShelf_surface.bytes").bytes;
+        var mesh = HeightfieldMesh(bytes, _ => Color.white, flat: true);
+        mesh.name = "DepthPlane";
+        string meshPath = $"{DemFolder}/DepthPlane.asset";
+        AssetDatabase.DeleteAsset(meshPath);
+        AssetDatabase.CreateAsset(mesh, meshPath);
+        var go = new GameObject("Depth Plane", typeof(MeshFilter), typeof(MeshRenderer));
         go.transform.SetParent(antarctica, false);
-        // Covers every radargram: x -58..40, z -136..-46 in the Antarctica frame.
-        go.transform.localPosition = new Vector3(-9.5f, 0, -91f);
-        go.transform.localRotation = Quaternion.Euler(90, 0, 0);
-        go.transform.localScale = new Vector3(100, 96, 1);
+        go.GetComponent<MeshFilter>().sharedMesh = mesh;
         var material = LoadOrCreate("Assets/Materials/AndroidXR/DepthPlane.mat",
             () => new Material(Shader.Find("Sprites/Default")) { color = new Color(Accent.r, Accent.g, Accent.b, 0.22f) });
         var renderer = go.GetComponent<MeshRenderer>();

@@ -617,7 +617,8 @@ public static class ExperimentalXRBuilder
         string folder = Path.GetFullPath("Logs/screenshots");
         Directory.CreateDirectory(folder);
         var head = Camera.main.transform;
-        Vector3 eye = new Vector3(head.position.x, Mathf.Max(head.position.y, 1.6f), head.position.z);
+        // The XR Origin uses Device tracking, so the head starts at the rig's origin, not 1.6 m up.
+        Vector3 eye = head.position;
         var cam = new GameObject("Screenshot Camera").AddComponent<Camera>();
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = new Color(0.16f, 0.17f, 0.19f);
@@ -626,7 +627,7 @@ public static class ExperimentalXRBuilder
         cam.fieldOfView = 60;
         foreach (float back in new[] { 0f, 10f, 25f })
         {
-            cam.transform.SetPositionAndRotation(eye - Vector3.forward * back, Quaternion.Euler(12, 0, 0));
+            cam.transform.SetPositionAndRotation(eye - Vector3.forward * back, Quaternion.Euler(8, 0, 0));
             Capture(cam, Path.Combine(folder, $"view-back-{back:0}m.png"), 1920, 1080);
         }
         Object.DestroyImmediate(cam.gameObject);

@@ -201,7 +201,7 @@ public class RadarEvents : MonoBehaviour
         grabInteractable.enabled = toggle;
         transform.GetChild(0).gameObject.SetActive(toggle);
         transform.GetChild(1).gameObject.SetActive(toggle);
-        MarkObj.gameObject.SetActive(toggle);
+        if (MarkObj.transform.parent == transform) MarkObj.gameObject.SetActive(toggle);
     }
 
     // Toggle the line.

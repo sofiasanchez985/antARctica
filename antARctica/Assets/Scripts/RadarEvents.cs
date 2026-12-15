@@ -118,7 +118,10 @@ public class RadarEvents : MonoBehaviour
     // Once every hand lets go, sync the size sliders with any two-hand resize.
     private void OnSelectExited(SelectExitEventArgs args)
     {
-        if (grabInteractable.interactorsSelecting.Count == 0) ConstrainScale();
+        // Skip if the menu now shows another radar (e.g. one grabbed with the other hand).
+        if (grabInteractable.interactorsSelecting.Count == 0
+            && Menu.GetComponent<MenuEvents>().IsSelected(this.transform))
+            ConstrainScale();
     }
 
     // Far selection uses the ray hit; near selection (poke or grab) uses the closest point on the collider.

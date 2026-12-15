@@ -15,6 +15,7 @@ public class MenuEvents : MonoBehaviour
 
     // Initially set to an empty object to avoid null reference.
     private Transform radarImage = null;
+    public bool IsSelected(Transform radar) { return radarImage == radar; }
     public Transform RadarImagesContainer;
     public Transform CSVPicksContainer;
     public Transform Dems;

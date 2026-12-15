@@ -40,7 +40,8 @@ public static class ExperimentalXRBuilder
             throw new System.Exception("[Experimental] The scene is already built. Restore it from git before running again.");
         BuildTerrain(menu.Dems);
         var depthPlane = BuildDepthPlane(menu.Antarctica);
-        BuildMenu(menu, depthPlane);
+        var graticule = BuildGraticule(menu.Antarctica);
+        BuildMenu(menu, depthPlane, graticule);
         Verify(menu);
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
@@ -52,6 +53,7 @@ public static class ExperimentalXRBuilder
     {
         Build();
         Screenshots();
+        TopViews();
     }
 
     // ---------- Terrain ----------
@@ -166,9 +168,110 @@ public static class ExperimentalXRBuilder
         return plane;
     }
 
+    // ---------- Polar graticule ----------
+
+    // EPSG:3031 is polar stereographic (true scale at 71°S) with the South Pole at the origin, so parallels are
+    // circles and meridians are rays: x = r sin(lon), z = r cos(lon). Radii are in Antarctica-frame units (10 km).
+    static readonly (int lat, float radius)[] Parallels =
+        { (88, 21.733f), (86, 43.478f), (84, 65.249f), (82, 87.058f), (80, 108.918f), (78, 130.842f), (76, 152.844f) };
+    const float OuterRadius = 163.878f; // 75°S
+    const float GraticuleY = -15f;      // Below the deepest seafloor (about -1300 m).
+
+    static GameObject BuildGraticule(Transform antarctica)
+    {
+        var root = new GameObject("Polar Graticule");
+        root.transform.SetParent(antarctica, false);
+        root.transform.localPosition = new Vector3(0, GraticuleY, 0);
+
+        var vertices = new List<Vector3> { Vector3.zero };
+        var triangles = new List<int>();
+        const int segments = 180;
+        for (int i = 0; i <= segments; i++)
+        {
+            vertices.Add(Polar(OuterRadius, i * 360f / segments, 0));
+            if (i > 0) triangles.AddRange(new[] { 0, i, i + 1 });
+        }
+        AddMesh(root.transform, "Base", vertices, triangles,
+            LoadOrCreate("Assets/Materials/AndroidXR/PolarBase.mat", () => new Material(Shader.Find("Sprites/Default")) { color = new Color(0.55f, 0.45f, 0.22f, 0.55f) }));
+
+        vertices = new List<Vector3>();
+        triangles = new List<int>();
+        foreach (var (_, radius) in Parallels)
+            for (int i = 0; i < segments; i++)
+                Strip(vertices, triangles, Polar(radius, i * 2f, 0.05f), Polar(radius, (i + 1) * 2f, 0.05f), 0.25f);
+        for (int i = 0; i < segments; i++)
+            Strip(vertices, triangles, Polar(OuterRadius, i * 2f, 0.05f), Polar(OuterRadius, (i + 1) * 2f, 0.05f), 0.45f);
+        for (int lon = -165; lon <= 180; lon += 15)
+            Strip(vertices, triangles, Polar(0, lon, 0.05f), Polar(OuterRadius, lon, 0.05f), lon % 90 == 0 ? 0.3f : 0.18f);
+        AddMesh(root.transform, "Lines", vertices, triangles,
+            LoadOrCreate("Assets/Materials/AndroidXR/PolarGrid.mat", () => new Material(Shader.Find("Sprites/Default")) { color = new Color(1, 1, 1, 0.6f) }));
+
+        // Latitude labels along 180°, facing the calving front; longitude labels around the rim, top towards the pole.
+        foreach (var (lat, radius) in Parallels)
+            Label(root.transform, $"{lat}\u00b0S", Polar(radius, 180, 0.1f) + new Vector3(3, 0, 1.5f), 0, 22);
+        for (int lon = -150; lon <= 180; lon += 30)
+            Label(root.transform, LongitudeLabel(lon), Polar(OuterRadius + 5, lon, 0.1f), lon + 180, 36);
+        Label(root.transform, "South Pole", new Vector3(0, 0.1f, -2.5f), 0, 22);
+        return root;
+    }
+
+    static Vector3 Polar(float radius, float lonDegrees, float y)
+    {
+        float lon = lonDegrees * Mathf.Deg2Rad;
+        return new Vector3(radius * Mathf.Sin(lon), y, radius * Mathf.Cos(lon));
+    }
+
+    static string LongitudeLabel(int lon) => lon switch
+    {
+        0 => "0\u00b0", 180 => "180\u00b0", < 0 => $"{-lon}\u00b0W", _ => $"{lon}\u00b0E",
+    };
+
+    // A flat ribbon in the XZ plane, so line widths scale with the map.
+    static void Strip(List<Vector3> vertices, List<int> triangles, Vector3 a, Vector3 b, float halfWidth)
+    {
+        Vector3 side = Vector3.Cross(Vector3.up, (b - a).normalized) * halfWidth;
+        int i = vertices.Count;
+        vertices.AddRange(new[] { a - side, a + side, b + side, b - side });
+        triangles.AddRange(new[] { i, i + 1, i + 2, i, i + 2, i + 3 });
+    }
+
+    static void AddMesh(Transform parent, string name, List<Vector3> vertices, List<int> triangles, Material material)
+    {
+        var mesh = new Mesh { name = $"Polar{name}", indexFormat = vertices.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+        mesh.SetVertices(vertices);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        string path = $"{DemFolder}/Polar{name}.asset";
+        AssetDatabase.DeleteAsset(path);
+        AssetDatabase.CreateAsset(mesh, path);
+        var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+        go.transform.SetParent(parent, false);
+        go.GetComponent<MeshFilter>().sharedMesh = mesh;
+        var renderer = go.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = material;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+    }
+
+    static void Label(Transform parent, string value, Vector3 position, float yaw, float size)
+    {
+        var go = new GameObject(value, typeof(RectTransform));
+        go.transform.SetParent(parent, false);
+        var text = go.AddComponent<TextMeshPro>();
+        text.font = Font();
+        text.text = value;
+        text.fontSize = size;
+        text.color = new Color(1, 1, 1, 0.85f);
+        text.alignment = TextAlignmentOptions.Center;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
+        ((RectTransform)go.transform).sizeDelta = new Vector2(30, 6);
+        go.transform.localPosition = position;
+        go.transform.localRotation = Quaternion.Euler(90, yaw, 0);
+    }
+
     // ---------- Menu ----------
 
-    static void BuildMenu(MenuEvents menu, DepthPlane depthPlane)
+    static void BuildMenu(MenuEvents menu, DepthPlane depthPlane, GameObject graticule)
     {
         var root = menu.transform;
         var keep = new[] { menu.Dems, menu.Antarctica, menu.RadarImagesContainer, menu.CSVPicksContainer,
@@ -204,7 +307,7 @@ public static class ExperimentalXRBuilder
         Button(panel, "ButtonClose", "Close", W - 60, 11, 48, 18, b => UnityEventTools.AddBoolPersistentListener(b.onClick, menu.CloseButton, true));
         Rect(panel, "Divider", 12, 40, W - 24, 0.6f, new Color(1, 1, 1, 0.1f), 0);
 
-        BuildHome(menu, panel, depthPlane);
+        BuildHome(menu, panel, depthPlane, graticule);
         BuildRadarPage(menu, panel);
         BuildGrabHandle(root, panel);
 
@@ -212,7 +315,7 @@ public static class ExperimentalXRBuilder
         EditorUtility.SetDirty(menu);
     }
 
-    static void BuildHome(MenuEvents menu, RectTransform panel, DepthPlane depthPlane)
+    static void BuildHome(MenuEvents menu, RectTransform panel, DepthPlane depthPlane, GameObject graticule)
     {
         var home = Page(panel, "Main Page");
         menu.SubMenuMain = home;
@@ -234,6 +337,7 @@ public static class ExperimentalXRBuilder
         Switch(layers, "Base DEM Toggle", "Seafloor below the shelf", 12, ref y, true, t => UnityEventTools.AddStringPersistentListener(t.onValueChanged, menu.DemToggle, BedName));
         Switch(layers, "Depth Plane Toggle", "Depth plane", 12, ref y, false, t => UnityEventTools.AddPersistentListener(t.onValueChanged, depthPlane.SetVisible));
         Switch(layers, "Bounding Box Toggle", "Grab the whole map", 12, ref y, false, t => UnityEventTools.AddVoidPersistentListener(t.onValueChanged, menu.BoundingBoxToggle));
+        Switch(layers, "Polar Grid Toggle", "Polar grid", 12, ref y, true, t => UnityEventTools.AddPersistentListener(t.onValueChanged, graticule.SetActive));
 
         // Layers: right column sliders.
         Section(layers, "VERTICAL EXAGGERATION", 170, 72);
@@ -607,6 +711,32 @@ public static class ExperimentalXRBuilder
         cam.transform.LookAt(centre);
         menu.RadarImagesContainer.gameObject.SetActive(false);
         Capture(cam, Path.Combine(folder, "scene-terrain-only.png"), 1920, 1080);
+        Object.DestroyImmediate(cam.gameObject);
+    }
+
+    // Straight down: the radargram area, then the whole polar base.
+    public static void TopViews()
+    {
+        EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        var menu = Object.FindAnyObjectByType<MenuEvents>(FindObjectsInactive.Include);
+        menu.gameObject.SetActive(false);
+        string folder = Path.GetFullPath("Logs/screenshots");
+        Directory.CreateDirectory(folder);
+        var cam = new GameObject("Screenshot Camera").AddComponent<Camera>();
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.16f, 0.17f, 0.19f);
+        cam.orthographic = true;
+        cam.nearClipPlane = 0.1f;
+        cam.farClipPlane = 500;
+        Transform map = menu.Antarctica;
+        void Top(string file, Vector3 centre, float halfSize)
+        {
+            cam.transform.SetPositionAndRotation(map.TransformPoint(centre) + Vector3.up * 100, Quaternion.Euler(90, 0, 0));
+            cam.orthographicSize = halfSize * map.lossyScale.x;
+            Capture(cam, Path.Combine(folder, file), 1600, 1600);
+        }
+        Top("top-shelf.png", new Vector3(-9.5f, 0, -91f), 55);
+        Top("top-polar-base.png", Vector3.zero, OuterRadius + 14);
         Object.DestroyImmediate(cam.gameObject);
     }
 

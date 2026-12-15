@@ -44,8 +44,17 @@ public class RadarEvents : MonoBehaviour
         grabInteractable = GetComponent<XRGrabInteractable>();
     }
 
-    void OnEnable() { grabInteractable.selectEntered.AddListener(OnSelectEntered); }
-    void OnDisable() { grabInteractable.selectEntered.RemoveListener(OnSelectEntered); }
+    void OnEnable()
+    {
+        grabInteractable.selectEntered.AddListener(OnSelectEntered);
+        grabInteractable.selectExited.AddListener(OnSelectExited);
+    }
+
+    void OnDisable()
+    {
+        grabInteractable.selectEntered.RemoveListener(OnSelectEntered);
+        grabInteractable.selectExited.RemoveListener(OnSelectExited);
+    }
 
     // Start is called before the first frame update
     void Start()
@@ -104,6 +113,12 @@ public class RadarEvents : MonoBehaviour
             MarkObj.transform.SetParent(this.transform);
             MarkObj.transform.position = hitPoint;
         }
+    }
+
+    // Once every hand lets go, sync the size sliders with any two-hand resize.
+    private void OnSelectExited(SelectExitEventArgs args)
+    {
+        if (grabInteractable.interactorsSelecting.Count == 0) ConstrainScale();
     }
 
     // Far selection uses the ray hit; near selection (poke or grab) uses the closest point on the collider.
@@ -197,8 +212,12 @@ public class RadarEvents : MonoBehaviour
         Vector3 newPosition = Camera.main.transform.position + Camera.main.transform.forward * 0.6f;
         Menu.transform.GetComponent<MenuEvents>().ResetRadarSelected(this.transform, newPosition, alpha);
         Menu.transform.GetComponent<MenuEvents>().CloseButton(false);
+        ConstrainScale();
+    }
 
-        // Constrain the scales.
+    // Keep the scales within range and sync the size sliders.
+    private void ConstrainScale()
+    {
         Vector3 scale = this.transform.localScale;
         scale.x = scale.x > scaleX * scaleRange[1] ? scaleX * scaleRange[1] : scale.x;
         scale.x = scale.x < scaleX * scaleRange[0] ? scaleX * scaleRange[0] : scale.x;

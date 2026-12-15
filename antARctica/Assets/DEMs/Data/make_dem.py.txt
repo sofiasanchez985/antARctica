@@ -13,10 +13,18 @@ def load(f):
 bed = load('IBCSO_v2_bed.tif'); surf = load('IBCSO_v2_ice-surface.tif')
 thick = surf - bed
 shelf = (thick > 20) & (surf > 5) & (surf < 120) & (bed < -50)      # floating ice: thin freeboard over deep bed
+from scipy.ndimage import binary_dilation, label
+# Keep the Ross Ice Shelf itself: the largest connected patch of floating ice.
+parts, count = label(shelf)
+sizes = np.bincount(parts.ravel())[1:]
+shelf = parts == (np.argmax(sizes) + 1)
 surf_shelf = np.where(shelf, surf, np.nan).astype(np.float32)
-from scipy.ndimage import binary_dilation
-cavity = binary_dilation(shelf, iterations=3)
-bed = np.where(cavity & (bed < 200), bed, np.nan).astype(np.float32)
+# The seafloor under the shelf (plus a small margin), never above -50 m, to avoid spikes at the grounding line.
+cavity = binary_dilation(shelf, iterations=2) & (bed < -50)
+parts, count = label(cavity)
+sizes = np.bincount(parts.ravel())[1:]
+cavity = parts == (np.argmax(sizes) + 1)
+bed = np.where(cavity, bed, np.nan).astype(np.float32)
 def write(name, h):
     with open(f'out/{name}.bytes', 'wb') as f:
         f.write(struct.pack('<ii4f', nx, ny, X0 + RES / 2, Y0 + RES / 2, RES, RES)); f.write(h.astype('<f4').tobytes())

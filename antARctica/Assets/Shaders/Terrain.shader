@@ -1,14 +1,20 @@
 // Vertex-coloured terrain with a fixed key light, so the DEMs read well without scene lighting.
+// The ice surface uses alpha blending so the radargrams stay visible inside the ice.
 Shader "antARctica/Terrain"
 {
     Properties
     {
         _Tint ("Tint", Color) = (1, 1, 1, 1)
+        [Enum(UnityEngine.Rendering.BlendMode)] _SrcBlend ("Source Blend", Float) = 1
+        [Enum(UnityEngine.Rendering.BlendMode)] _DstBlend ("Destination Blend", Float) = 0
+        [Toggle] _ZWrite ("Depth Write", Float) = 1
     }
     SubShader
     {
         Tags { "RenderType" = "Opaque" }
         Cull Off
+        Blend [_SrcBlend] [_DstBlend]
+        ZWrite [_ZWrite]
         Pass
         {
             CGPROGRAM
@@ -50,7 +56,7 @@ Shader "antARctica/Terrain"
             {
                 float3 n = normalize(i.normal) * (facing > 0 ? 1 : -1);
                 float light = 0.45 + 0.55 * saturate(dot(n, normalize(float3(0.3, 1, 0.2))));
-                return fixed4(i.color.rgb * light, 1);
+                return fixed4(i.color.rgb * light, i.color.a);
             }
             ENDCG
         }

@@ -24,7 +24,7 @@ public static class ExperimentalXRBuilder
     const float W = 320, H = 250; // Panel size in mm (canvas units).
     const float BbbDepth = 316;   // Beardmore Basal Body depth, Pol-XR (Boghosian et al.).
 
-    static readonly Color PanelColor = new(0.06f, 0.09f, 0.14f, 0.95f);
+    static readonly Color PanelColor = new(0.06f, 0.09f, 0.14f, 0.985f);
     static readonly Color Raised = new(0.13f, 0.17f, 0.24f, 1f);
     static readonly Color Accent = new(0.31f, 0.76f, 0.97f, 1f);
     static readonly Color TextMain = new(0.93f, 0.96f, 1f, 1f);
@@ -62,9 +62,20 @@ public static class ExperimentalXRBuilder
             Debug.Log($"[Experimental] Removed missing DEM prefab {child.name}");
             Object.DestroyImmediate(child.gameObject);
         }
-        var material = LoadOrCreate($"{DemFolder}/Terrain.mat", () => new Material(Shader.Find("antARctica/Terrain")));
-        AddTerrain(dems, SurfaceName, "IBCSO_RossIceShelf_surface", material, IceColour);
-        AddTerrain(dems, BedName, "IBCSO_Ross_bed", material, BedColour);
+        var shader = Shader.Find("antARctica/Terrain");
+        var bedMaterial = LoadOrCreate($"{DemFolder}/Terrain.mat", () => new Material(shader));
+        // See-through ice, so the radargrams inside the shelf stay visible.
+        var iceMaterial = LoadOrCreate($"{DemFolder}/IceSurface.mat", () =>
+        {
+            var m = new Material(shader) { renderQueue = (int)RenderQueue.Transparent };
+            m.SetColor("_Tint", new Color(1, 1, 1, 0.45f));
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0);
+            return m;
+        });
+        AddTerrain(dems, SurfaceName, "IBCSO_RossIceShelf_surface", iceMaterial, IceColour);
+        AddTerrain(dems, BedName, "IBCSO_Ross_bed", bedMaterial, BedColour);
     }
 
     static void AddTerrain(Transform parent, string name, string data, Material material, System.Func<float, Color> colour)
@@ -578,7 +589,7 @@ public static class ExperimentalXRBuilder
     static void Capture(Camera cam, string path, int width, int height)
     {
         Canvas.ForceUpdateCanvases();
-        foreach (var text in Object.FindObjectsByType<TMP_Text>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        foreach (var text in Object.FindObjectsByType<TMP_Text>(FindObjectsInactive.Exclude))
             text.ForceMeshUpdate();
         var target = new RenderTexture(width, height, 24) { antiAliasing = 8 };
         cam.targetTexture = target;

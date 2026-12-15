@@ -167,6 +167,8 @@ public class MenuEvents : MonoBehaviour
     // Be aware of the file path issue! And try to keep a history...
     public void WriteButton()
     {
+        // Only save a point dropped on the selected radargram.
+        if (MarkObj.transform.parent != radarImage) return;
         RadarToggle.SetIsOnWithoutNotify(true);
         RadarToggling();
         CSVPicksToggle.SetIsOnWithoutNotify(true);

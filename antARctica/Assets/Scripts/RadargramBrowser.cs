@@ -36,6 +36,11 @@ public class RadargramBrowser : MonoBehaviour
             yield return null;
         }
         antarctica.position = destination;
+        // The previous point belongs to another radargram; clear it so it isn't read or saved against this one.
+        events.MarkObj.transform.SetParent(antarctica, true);
+        events.MarkObj.SetActive(false);
+        events.MeasureObj.SetActive(false);
+        events.line.SetActive(false);
         events.SychronizeMenu();
         flight = null;
     }

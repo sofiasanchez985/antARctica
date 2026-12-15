@@ -1,10 +1,10 @@
-﻿using Microsoft.MixedReality.Toolkit.UI;
-using Microsoft.MixedReality.Toolkit.UI.BoundsControl;
+﻿using System;
 using System.Collections.Generic;
-using UnityEngine;
-using TMPro;
-using System;
 using System.IO;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 public class MenuEvents : MonoBehaviour
 {
@@ -15,6 +15,7 @@ public class MenuEvents : MonoBehaviour
 
     // Initially set to an empty object to avoid null reference.
     private Transform radarImage = null;
+    public bool IsSelected(Transform radar) { return radarImage == radar; }
     public Transform RadarImagesContainer;
     public Transform CSVPicksContainer;
     public Transform Dems;
@@ -26,11 +27,11 @@ public class MenuEvents : MonoBehaviour
     private bool updatePosition = false;
 
     // The sliders.
-    public PinchSlider horizontalSlider;
-    public PinchSlider verticalSlider;
-    public PinchSlider rotationSlider;
-    public PinchSlider transparencySlider;
-    public PinchSlider verticalExaggerationSlider;
+    public Slider horizontalSlider;
+    public Slider verticalSlider;
+    public Slider rotationSlider;
+    public Slider transparencySlider;
+    public Slider verticalExaggerationSlider;
 
     // The initial scale, rotation and position of the radar image.
     private Vector3 originalScale;
@@ -49,19 +50,20 @@ public class MenuEvents : MonoBehaviour
     public TextMeshPro MarkTMP;
 
     // Radar Menu Toggle Buttons
-    public Interactable RadarToggle;
-    public Interactable CSVPicksToggle;
-    public Interactable AllRadarToggle;
-    public Interactable AllCSVPicksToggle;
-    public Interactable MeasurementToggle;
-    public bool GetMeasureMode() { return MeasurementToggle.IsToggled; }
+    public Toggle RadarToggle;
+    public Toggle CSVPicksToggle;
+    public Toggle AllRadarToggle;
+    public Toggle AllCSVPicksToggle;
+    public Toggle MeasurementToggle;
+    public bool GetMeasureMode() { return MeasurementToggle.isOn; }
 
     // The information needed for updating the selected point coordinates.
     public GameObject MarkObj;
     public Color MarkColor;
     public GameObject MeasureObj;
     public GameObject MeasureLine;
-    public string SelectionDialog = "Assets/dialog.txt";
+    // Written to Application.persistentDataPath, the only writable app folder on Android.
+    public string SelectionFileName = "dialog.txt";
     private float yOrigin = 1.75f / 5.5f;
 
     void Start()
@@ -88,8 +90,8 @@ public class MenuEvents : MonoBehaviour
             // Update the rotation slider value accordingly.
             float rounded_angle = (float)(radarImage.rotation.eulerAngles.y / 360.0f);
             rounded_angle = rounded_angle >= 0 ? rounded_angle : rounded_angle + 1.0f;
-            if (Mathf.Abs(rotationSlider.SliderValue - rounded_angle) > 0.01f)
-                rotationSlider.SliderValue = rounded_angle;
+            if (Mathf.Abs(rotationSlider.value - rounded_angle) > 0.01f)
+                rotationSlider.value = rounded_angle;
 
             // Set scaled dimensions text
             VerticalTMP.text = string.Format(
@@ -113,7 +115,7 @@ public class MenuEvents : MonoBehaviour
             RotationDegreeTMP.text = string.Format("ROTATION:      {0}°", radarImage.localEulerAngles.y.ToString());
 
             // Set rotation text
-            TransparencyTMP.text = string.Format("Transparency:      {0}%", transparencySlider.SliderValue * 100);
+            TransparencyTMP.text = string.Format("Transparency:      {0}%", transparencySlider.value * 100);
 
             // Update the selected point coordinates
             float maxX = radarImage.localScale.x * scale;
@@ -157,7 +159,7 @@ public class MenuEvents : MonoBehaviour
         }
 
         MainMenu = false;
-        RadarToggle.IsToggled = true;
+        RadarToggle.SetIsOnWithoutNotify(true);
         SubMenuRadar.gameObject.SetActive(true);
         SubMenuMain.gameObject.SetActive(false);
     }
@@ -167,15 +169,15 @@ public class MenuEvents : MonoBehaviour
     {
         if (MainMenu)
         {
-            AllCSVPicksToggle.IsToggled = true;
-            AllRadarToggle.IsToggled = true;
+            AllCSVPicksToggle.SetIsOnWithoutNotify(true);
+            AllRadarToggle.SetIsOnWithoutNotify(true);
             foreach (Transform child in RadarImagesContainer) child.GetComponent<RadarEvents>().ResetRadar();
             MainCSVToggling();
         }
         else
         {
-            RadarToggle.IsToggled = true;
-            CSVPicksToggle.IsToggled = true;
+            RadarToggle.SetIsOnWithoutNotify(true);
+            CSVPicksToggle.SetIsOnWithoutNotify(true);
             radarImage.GetComponent<RadarEvents>().ResetRadar();
             radarImage.GetComponent<RadarEvents>().ToggleLine(true);
         }
@@ -186,19 +188,20 @@ public class MenuEvents : MonoBehaviour
     // Be aware of the file path issue! And try to keep a history...
     public void WriteButton()
     {
-        RadarToggle.IsToggled = true;
+        RadarToggle.SetIsOnWithoutNotify(true);
         RadarToggling();
-        CSVPicksToggle.IsToggled = true;
+        CSVPicksToggle.SetIsOnWithoutNotify(true);
         CSVToggling();
 
-        if (File.Exists(SelectionDialog))
+        string selectionPath = Path.Combine(Application.persistentDataPath, SelectionFileName);
+        if (File.Exists(selectionPath))
         {
             List<string> tempList = new List<string> { MarkTMP.text };
-            File.AppendAllLines(SelectionDialog, tempList);
+            File.AppendAllLines(selectionPath, tempList);
         }
         else
         {
-            var sr = File.CreateText(SelectionDialog);
+            var sr = File.CreateText(selectionPath);
             sr.WriteLine(MarkTMP.text);
             sr.Close();
         }
@@ -248,53 +251,53 @@ public class MenuEvents : MonoBehaviour
     }
 
     // The four slider update interface.
-    public void OnVerticalSliderUpdated(SliderEventData eventData)
+    public void OnVerticalSliderUpdated(float value)
     {
-        scaleY = 0.5f + eventData.NewValue;
+        scaleY = 0.5f + value;
         if (radarImage) radarImage.localScale = new Vector3(originalScale.x * scaleX, originalScale.y * scaleY, originalScale.z);
     }
 
-    public void OnHorizontalSliderUpdated(SliderEventData eventData)
+    public void OnHorizontalSliderUpdated(float value)
     {
-        scaleX = 0.5f + eventData.NewValue;
+        scaleX = 0.5f + value;
         if (radarImage) radarImage.localScale = new Vector3(originalScale.x * scaleX, originalScale.y * scaleY, originalScale.z);
     }
 
-    public void OnRotateSliderUpdated(SliderEventData eventData)
+    public void OnRotateSliderUpdated(float value)
     {
-        float rotate = (float)(360.0f * eventData.NewValue);
+        float rotate = 360.0f * value;
         if (radarImage) radarImage.localRotation = Quaternion.Euler(0, rotate, 0);
     }
 
-    public void OnTransparencySliderUpdated(SliderEventData eventData)
+    public void OnTransparencySliderUpdated(float value)
     {
-        if (radarImage) radarImage.GetComponent<RadarEvents>().SetAlpha(1 - eventData.NewValue);
+        if (radarImage) radarImage.GetComponent<RadarEvents>().SetAlpha(1 - value);
     }
 
     // Main Menu Vertical Exaggeration Slider
-    public void OnVerticalExaggerationSliderUpdated(SliderEventData eventData)
+    public void OnVerticalExaggerationSliderUpdated(float value)
     {
-        foreach (Transform child in Dems) child.localScale = new Vector3(1, 0.5f + eventData.NewValue, 1);
+        foreach (Transform child in Dems) child.localScale = new Vector3(1, 0.5f + value, 1);
     }
 
     // Main Menu Toggling CSV and radar images.
     public void MainCSVToggling()
     {
-        Vector3 newScale = AllCSVPicksToggle.IsToggled ? new Vector3(1, 1, 1) : new Vector3(0, 0, 0);
+        Vector3 newScale = AllCSVPicksToggle.isOn ? new Vector3(1, 1, 1) : new Vector3(0, 0, 0);
         foreach (Transform child in CSVPicksContainer) child.localScale = newScale;
         foreach (Transform child in RadarImagesContainer)
-            child.GetComponent<RadarEvents>().ToggleLine(AllCSVPicksToggle.IsToggled);
+            child.GetComponent<RadarEvents>().ToggleLine(AllCSVPicksToggle.isOn);
     }
 
     public void MainRadarToggling()
     {
         foreach (Transform child in RadarImagesContainer)
-            child.GetComponent<RadarEvents>().ToggleRadar(AllRadarToggle.IsToggled);
+            child.GetComponent<RadarEvents>().ToggleRadar(AllRadarToggle.isOn);
     }
 
     // Single radar toggling.
-    public void CSVToggling() { radarImage.GetComponent<RadarEvents>().ToggleLine(CSVPicksToggle.IsToggled); }
-    public void RadarToggling() { radarImage.GetComponent<RadarEvents>().ToggleRadar(RadarToggle.IsToggled); }
+    public void CSVToggling() { radarImage.GetComponent<RadarEvents>().ToggleLine(CSVPicksToggle.isOn); }
+    public void RadarToggling() { radarImage.GetComponent<RadarEvents>().ToggleRadar(RadarToggle.isOn); }
 
     // Find the dem according to name.
     public void DemToggle(string name)
@@ -308,13 +311,16 @@ public class MenuEvents : MonoBehaviour
     {
         bool originalState = Antarctica.GetComponent<BoxCollider>().enabled;
         Antarctica.GetComponent<BoxCollider>().enabled = !originalState;
-        Antarctica.GetComponent<BoundsControl>().enabled = !originalState;
+        Antarctica.GetComponent<XRGrabInteractable>().enabled = !originalState;
     }
 
     // Synchronize the sliders
     public void ConstraintSlider(float x, float y)
     {
-        horizontalSlider.SliderValue = x;
-        verticalSlider.SliderValue = y;
+        // Slider.value doesn't fire onValueChanged when unchanged, so set the multipliers directly.
+        scaleX = 0.5f + x;
+        scaleY = 0.5f + y;
+        horizontalSlider.value = x;
+        verticalSlider.value = y;
     }
 }

@@ -1,8 +1,10 @@
-﻿using Microsoft.MixedReality.Toolkit.Input;
-using Microsoft.MixedReality.Toolkit.UI.BoundsControl;
-using UnityEngine;
+﻿using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
-public class RadarEvents : MonoBehaviour, IMixedRealityPointerHandler
+[RequireComponent(typeof(XRGrabInteractable))]
+public class RadarEvents : MonoBehaviour
 {
     // Pop up menu and the mark object.
     public GameObject Menu;
@@ -35,6 +37,25 @@ public class RadarEvents : MonoBehaviour, IMixedRealityPointerHandler
     private int DotCount = 0;
     private Transform CSVLine = null;
 
+    private XRGrabInteractable grabInteractable;
+
+    void Awake()
+    {
+        grabInteractable = GetComponent<XRGrabInteractable>();
+    }
+
+    void OnEnable()
+    {
+        grabInteractable.selectEntered.AddListener(OnSelectEntered);
+        grabInteractable.selectExited.AddListener(OnSelectExited);
+    }
+
+    void OnDisable()
+    {
+        grabInteractable.selectEntered.RemoveListener(OnSelectEntered);
+        grabInteractable.selectExited.RemoveListener(OnSelectExited);
+    }
+
     // Start is called before the first frame update
     void Start()
     {
@@ -63,8 +84,12 @@ public class RadarEvents : MonoBehaviour, IMixedRealityPointerHandler
     void Update() {}
 
     // Show the menu and mark and update the variables.
-    public void OnPointerDown(MixedRealityPointerEventData eventData)
+    private void OnSelectEntered(SelectEnterEventArgs args)
     {
+        // Only the first hand places a mark; a second hand joining is a two-hand scale/rotate.
+        if (grabInteractable.interactorsSelecting.Count > 1) return;
+
+        Vector3 hitPoint = GetHitPoint(args.interactorObject);
         SychronizeMenu();
 
         // Measurement
@@ -73,7 +98,7 @@ public class RadarEvents : MonoBehaviour, IMixedRealityPointerHandler
             MeasureObj.SetActive(true);
             MeasureObj.transform.rotation = this.transform.rotation;
             MeasureObj.transform.SetParent(this.transform);
-            MeasureObj.transform.position = eventData.Pointer.Result.Details.Point;
+            MeasureObj.transform.position = hitPoint;
             line.SetActive(true);
         }
         else
@@ -86,14 +111,27 @@ public class RadarEvents : MonoBehaviour, IMixedRealityPointerHandler
             MarkObj.SetActive(true);
             MarkObj.transform.rotation = this.transform.rotation;
             MarkObj.transform.SetParent(this.transform);
-            MarkObj.transform.position = eventData.Pointer.Result.Details.Point;
+            MarkObj.transform.position = hitPoint;
         }
     }
 
-    // Unused functions.
-    public void OnPointerDragged(MixedRealityPointerEventData eventData) {}
-    public void OnPointerUp(MixedRealityPointerEventData eventData) {}
-    public void OnPointerClicked(MixedRealityPointerEventData eventData) {}
+    // Once every hand lets go, sync the size sliders with any two-hand resize.
+    private void OnSelectExited(SelectExitEventArgs args)
+    {
+        // Skip if the menu now shows another radar (e.g. one grabbed with the other hand).
+        if (grabInteractable.interactorsSelecting.Count == 0
+            && Menu.GetComponent<MenuEvents>().IsSelected(this.transform))
+            ConstrainScale();
+    }
+
+    // Far selection uses the ray hit; near selection (poke or grab) uses the closest point on the collider.
+    private Vector3 GetHitPoint(IXRSelectInteractor interactor)
+    {
+        if (interactor is XRRayInteractor ray && ray.TryGetCurrent3DRaycastHit(out RaycastHit hit))
+            return hit.point;
+        Vector3 handPosition = interactor.GetAttachTransform(grabInteractable).position;
+        return GetComponent<BoxCollider>().ClosestPoint(handPosition);
+    }
 
     // Change the transparancy of the radar images.
     public void SetAlpha(float newAlpha)
@@ -159,7 +197,7 @@ public class RadarEvents : MonoBehaviour, IMixedRealityPointerHandler
     public void ToggleRadar(bool toggle)
     {
         this.transform.GetComponent<BoxCollider>().enabled = toggle;
-        this.transform.GetComponent<BoundsControl>().enabled = toggle;
+        grabInteractable.enabled = toggle;
         transform.GetChild(0).gameObject.SetActive(toggle);
         transform.GetChild(1).gameObject.SetActive(toggle);
         MarkObj.gameObject.SetActive(toggle);
@@ -177,8 +215,12 @@ public class RadarEvents : MonoBehaviour, IMixedRealityPointerHandler
         Vector3 newPosition = Camera.main.transform.position + Camera.main.transform.forward * 0.6f;
         Menu.transform.GetComponent<MenuEvents>().ResetRadarSelected(this.transform, newPosition, alpha);
         Menu.transform.GetComponent<MenuEvents>().CloseButton(false);
+        ConstrainScale();
+    }
 
-        // Constrain the scales.
+    // Keep the scales within range and sync the size sliders.
+    private void ConstrainScale()
+    {
         Vector3 scale = this.transform.localScale;
         scale.x = scale.x > scaleX * scaleRange[1] ? scaleX * scaleRange[1] : scale.x;
         scale.x = scale.x < scaleX * scaleRange[0] ? scaleX * scaleRange[0] : scale.x;

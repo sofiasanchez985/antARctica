@@ -8,4 +8,7 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/antarctica.unity
     guid: 9fc0d4010bbf28b4594072e72b8655ab
-  m_configObjects: {}
+  m_configObjects:
+    com.unity.xr.arfoundation.simulation_settings: {fileID: 11400000, guid: 3e38b97711bcc49609b0fcccc682d496, type: 2}
+    com.unity.xr.management.loader_settings: {fileID: 11400000, guid: bc4b5ca6709c844579090932eb947d59, type: 2}
+    com.unity.xr.openxr.settings4: {fileID: 11400000, guid: 8126737e898a349b5b5e138cdc9d07c9, type: 2}

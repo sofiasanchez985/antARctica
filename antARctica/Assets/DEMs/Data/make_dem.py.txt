@@ -13,12 +13,13 @@ def load(f):
 bed = load('IBCSO_v2_bed.tif'); surf = load('IBCSO_v2_ice-surface.tif')
 thick = surf - bed
 shelf = (thick > 20) & (surf > 5) & (surf < 120) & (bed < -50)      # floating ice: thin freeboard over deep bed
-from scipy.ndimage import binary_dilation, label
+from scipy.ndimage import binary_dilation, binary_erosion, label
 # Keep the Ross Ice Shelf itself: the largest connected patch of floating ice.
 parts, count = label(shelf)
 sizes = np.bincount(parts.ravel())[1:]
 shelf = parts == (np.argmax(sizes) + 1)
-surf_shelf = np.where(shelf, surf, np.nan).astype(np.float32)
+# Drop the edge cells, where 4 km averaging mixes in grounded ice and makes spikes.
+surf_shelf = np.where(binary_erosion(shelf), surf, np.nan).astype(np.float32)
 # The seafloor under the shelf (plus a small margin), never above -50 m, to avoid spikes at the grounding line.
 cavity = binary_dilation(shelf, iterations=2) & (bed < -50)
 parts, count = label(cavity)

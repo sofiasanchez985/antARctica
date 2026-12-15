@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using TMPro;
 using UnityEditor;
@@ -40,6 +41,7 @@ public static class ExperimentalXRBuilder
         BuildTerrain(menu.Dems);
         var depthPlane = BuildDepthPlane(menu.Antarctica);
         BuildMenu(menu, depthPlane);
+        Verify(menu);
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         AssetDatabase.SaveAssets();
@@ -308,6 +310,28 @@ public static class ExperimentalXRBuilder
         grab.movementType = XRBaseInteractable.MovementType.Instantaneous;
         grab.throwOnDetach = false;
         grab.useDynamicAttach = true;
+    }
+
+    // Every MenuEvents reference is assigned, both DEMs exist and every control has a wired listener.
+    static void Verify(MenuEvents menu)
+    {
+        var problems = new List<string>();
+        foreach (var field in typeof(MenuEvents).GetFields(BindingFlags.Public | BindingFlags.Instance))
+            if (typeof(Object).IsAssignableFrom(field.FieldType) && !(Object)field.GetValue(menu))
+                problems.Add($"MenuEvents.{field.Name} is unassigned");
+        foreach (var name in new[] { SurfaceName, BedName })
+            if (!menu.Dems.Find(name)) problems.Add($"DEM {name} is missing");
+        var controls = menu.GetComponentsInChildren<Selectable>(true);
+        foreach (var control in controls)
+        {
+            UnityEventBase onChange = control switch { Button b => b.onClick, Toggle t => t.onValueChanged, Slider s => s.onValueChanged, _ => null };
+            if (onChange == null) continue;
+            if (onChange.GetPersistentEventCount() == 0) problems.Add($"{control.name} has no listener");
+            for (int i = 0; i < onChange.GetPersistentEventCount(); i++)
+                if (!onChange.GetPersistentTarget(i)) problems.Add($"{control.name} listener {i} has no target");
+        }
+        foreach (var problem in problems) Debug.LogError($"[Experimental] {problem}");
+        Debug.Log($"[Experimental] Verified {controls.Length} controls: {problems.Count} problems");
     }
 
     // ---------- Widgets (all sizes in mm, positions from the parent's top-left corner) ----------

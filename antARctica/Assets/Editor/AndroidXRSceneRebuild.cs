@@ -41,6 +41,12 @@ public static class AndroidXRSceneRebuild
         { "Vertical Slider", (-0.03578949f, 0.035714466f, 0.5f) },
     };
 
+    // The MRTK buttons were icon-only; their hidden text just said "Toggle".
+    static readonly Dictionary<string, string> ButtonLabels = new()
+    {
+        { "ButtonReset", "Reset" }, { "ButtonClose", "Close" }, { "ButtonHome", "Home" }, { "ButtonWrite", "Write" },
+    };
+
     [MenuItem("antARctica/1. Import XR Samples")]
     public static void ImportSamples()
     {
@@ -68,12 +74,15 @@ public static class AndroidXRSceneRebuild
         FixRadarPrefab();
 
         var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        if (Object.FindAnyObjectByType<XROrigin>(FindObjectsInactive.Include))
+            throw new System.Exception($"[Rebuild] {ScenePath} is already rebuilt. Restore it from git before running again.");
         var cam = ReplaceRig(scene, rigPrefab);
         var menu = Object.FindAnyObjectByType<MenuEvents>(FindObjectsInactive.Include);
         RebuildMenu(menu, cam);
         SetupGrab(menu.Antarctica.gameObject, 0.25f, 4f);
         StripMissingScripts(scene);
         FixMissingMaterials(scene, menu.transform);
+        UnwrapSliderLabels(menu.transform);
 
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
@@ -217,7 +226,7 @@ public static class AndroidXRSceneRebuild
     {
         var old = FindDeep(menu.transform, name);
         if (!old) return null;
-        var label = old.GetComponentsInChildren<TMP_Text>(true).Select(t => t.text).FirstOrDefault(t => !string.IsNullOrWhiteSpace(t)) ?? name.Replace("Button", "");
+        var label = ButtonLabels[name];
         var (center, size) = Bounds(old);
         var canvas = CreateCanvas(old, center, old.rotation, size, cam);
         var go = new GameObject("Button", typeof(RectTransform), typeof(Image), typeof(Button));
@@ -334,6 +343,16 @@ public static class AndroidXRSceneRebuild
             catch (System.Exception e) { Debug.LogWarning($"[Rebuild] Could not strip {t.name}: {e.Message}"); }
         }
         Debug.Log($"[Rebuild] Removed {removed} missing-script components from the scene");
+    }
+
+    // Slider tick labels are single lines padded with spaces; Unity 6's TMP font is wider, so they wrapped.
+    static void UnwrapSliderLabels(Transform menu)
+    {
+        foreach (var text in menu.GetComponentsInChildren<TMP_Text>(true).Where(t => t.name.StartsWith("Slider ")))
+        {
+            text.textWrappingMode = TextWrappingModes.NoWrap;
+            EditorUtility.SetDirty(text);
+        }
     }
 
     // MRTK's shaders were deleted with the toolkit, so its materials render pink.

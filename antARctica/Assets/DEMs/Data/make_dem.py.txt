@@ -20,8 +20,8 @@ sizes = np.bincount(parts.ravel())[1:]
 shelf = parts == (np.argmax(sizes) + 1)
 # Drop the edge cells, where 4 km averaging mixes in grounded ice and makes spikes.
 surf_shelf = np.where(binary_erosion(shelf), surf, np.nan).astype(np.float32)
-# The seafloor under the shelf (plus a small margin), never above -50 m, to avoid spikes at the grounding line.
-cavity = binary_dilation(shelf, iterations=2) & (bed < -50)
+# The seafloor under the shelf only, never above -50 m: cells past the grounding line make spikes.
+cavity = shelf & (bed < -50)
 parts, count = label(cavity)
 sizes = np.bincount(parts.ravel())[1:]
 cavity = parts == (np.argmax(sizes) + 1)

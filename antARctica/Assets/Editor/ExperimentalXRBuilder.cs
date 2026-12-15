@@ -610,6 +610,28 @@ public static class ExperimentalXRBuilder
         Object.DestroyImmediate(cam.gameObject);
     }
 
+    // What the wearer sees from the starting spot, then stepping back along the floor.
+    public static void UserViews()
+    {
+        EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        string folder = Path.GetFullPath("Logs/screenshots");
+        Directory.CreateDirectory(folder);
+        var head = Camera.main.transform;
+        Vector3 eye = new Vector3(head.position.x, Mathf.Max(head.position.y, 1.6f), head.position.z);
+        var cam = new GameObject("Screenshot Camera").AddComponent<Camera>();
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(0.16f, 0.17f, 0.19f);
+        cam.nearClipPlane = 0.05f;
+        cam.farClipPlane = 300;
+        cam.fieldOfView = 60;
+        foreach (float back in new[] { 0f, 10f, 25f })
+        {
+            cam.transform.SetPositionAndRotation(eye - Vector3.forward * back, Quaternion.Euler(12, 0, 0));
+            Capture(cam, Path.Combine(folder, $"view-back-{back:0}m.png"), 1920, 1080);
+        }
+        Object.DestroyImmediate(cam.gameObject);
+    }
+
     static void Capture(Camera cam, string path, int width, int height)
     {
         Canvas.ForceUpdateCanvases();

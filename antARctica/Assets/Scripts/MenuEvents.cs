@@ -316,6 +316,9 @@ public class MenuEvents : MonoBehaviour
     // Synchronize the sliders
     public void ConstraintSlider(float x, float y)
     {
+        // Slider.value doesn't fire onValueChanged when unchanged, so set the multipliers directly.
+        scaleX = 0.5f + x;
+        scaleY = 0.5f + y;
         horizontalSlider.value = x;
         verticalSlider.value = y;
     }

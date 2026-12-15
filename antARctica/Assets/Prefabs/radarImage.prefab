@@ -193,7 +193,7 @@ GameObject:
   - component: {fileID: 4443364394840786298}
   - component: {fileID: 1447384498027676790}
   - component: {fileID: 7817920682394333070}
-  - component: {fileID: 7846662447926712738}
+  - component: {fileID: 4144707726175613101}
   m_Layer: 0
   m_Name: radarImage
   m_TagString: Untagged
@@ -408,16 +408,16 @@ MonoBehaviour:
   m_UnparentTransformOnGrab: 1
   m_RetainTransformParent: 1
   m_StartingSingleGrabTransformers:
-  - {fileID: 7846662447926712738}
+  - {fileID: 4144707726175613101}
   m_StartingMultipleGrabTransformers:
-  - {fileID: 7846662447926712738}
+  - {fileID: 4144707726175613101}
   m_AddDefaultGrabTransformers: 1
   m_FarAttachMode: 0
   m_LimitLinearVelocity: 0
   m_LimitAngularVelocity: 0
   m_MaxLinearVelocityDelta: 10
   m_MaxAngularVelocityDelta: 20
---- !u!114 &7846662447926712738
+--- !u!114 &4144707726175613101
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}

@@ -15,6 +15,10 @@ public static class AndroidXRApkBuilder
 #if UNITY_ANDROID_XR
         Directory.CreateDirectory(Path.GetDirectoryName(Output));
         EditorUserBuildSettings.buildAppBundle = false;
+        // Stamp the build time, so Settings > Apps shows which build is installed and each build installs as an update.
+        var now = System.DateTime.Now;
+        PlayerSettings.bundleVersion = now.ToString("yyyy.MM.dd.HHmm");
+        PlayerSettings.Android.bundleVersionCode = (int)(now - new System.DateTime(2026, 1, 1)).TotalMinutes;
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
             scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),

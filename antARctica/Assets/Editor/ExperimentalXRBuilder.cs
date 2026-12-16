@@ -11,6 +11,7 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
+using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 
@@ -72,9 +73,15 @@ public static class ExperimentalXRBuilder
             .Where(l => l.type == LightType.Directional).OrderBy(l => l.name).ToList();
         foreach (var light in lights.Skip(1)) light.gameObject.SetActive(false);
         // HDR makes the built-in pipeline render to an extra buffer and copy it every frame.
-        Camera.main.allowHDR = false;
+        var cam = Camera.main;
+        cam.allowHDR = false;
+        // Passthrough: Android XR shows the room while an AR Camera Manager is enabled and the background is transparent.
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = Color.clear;
+        if (!cam.GetComponent<ARCameraManager>()) cam.gameObject.AddComponent<ARCameraManager>();
+        if (!Object.FindAnyObjectByType<ARSession>(FindObjectsInactive.Include)) new GameObject("AR Session", typeof(ARSession));
         menu.Antarctica.position += Vector3.forward * MapPushBack;
-        Debug.Log($"[Experimental] Tuned for headset: unlit radargrams, {lights.Count - 1} extra lights off, HDR off, map {MapPushBack} m further");
+        Debug.Log($"[Experimental] Tuned for headset: unlit radargrams, {lights.Count - 1} extra lights off, HDR off, passthrough on, map {MapPushBack} m further");
     }
 
     // ---------- Terrain ----------

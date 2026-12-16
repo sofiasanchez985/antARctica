@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 // The home menu's radargram list: flies the map so the chosen radargram sits in front of the user,
@@ -8,13 +9,16 @@ public class RadargramBrowser : MonoBehaviour
     public Transform antarctica;
     public float viewDistance = 0.8f;
     public float flyDuration = 0.8f;
+    public float fadedAlpha = 0.15f;
 
     Coroutine flight;
+    readonly List<(RadarEvents radar, float alpha)> faded = new List<(RadarEvents, float)>();
 
     public void FlyTo(Transform radar)
     {
         if (!radar || !antarctica) return;
         var events = radar.GetComponent<RadarEvents>();
+        RestoreFaded();
         events.ToggleRadar(true);
 
         Transform head = Camera.main.transform;
@@ -44,7 +48,44 @@ public class RadargramBrowser : MonoBehaviour
             events.MeasureObj.SetActive(false);
             events.line.SetActive(false);
         }
+        FadeBlockers(events);
         events.SychronizeMenu();
         flight = null;
+    }
+
+    public void RestoreFaded()
+    {
+        foreach (var (radar, alpha) in faded)
+            if (radar) radar.SetAlpha(alpha);
+        faded.Clear();
+    }
+
+    // Radargrams are parallel and close together, so fade the ones between the eye and the destination.
+    void FadeBlockers(RadarEvents destination)
+    {
+        Vector3 eye = Camera.main.transform.position;
+        Transform target = destination.transform.GetChild(0);
+        foreach (var other in antarctica.GetComponentsInChildren<RadarEvents>())
+        {
+            Transform quad = other.transform.GetChild(0);
+            if (other == destination || !quad.gameObject.activeInHierarchy) continue;
+            bool blocks = false;
+            for (int i = 0; i <= 4 && !blocks; i++)
+                for (int j = -1; j <= 1 && !blocks; j++)
+                    blocks = Blocks(quad, eye, target.TransformPoint(new Vector3(i / 4f - 0.5f, j * 0.3f, 0)));
+            if (!blocks) continue;
+            faded.Add((other, other.Alpha));
+            other.SetAlpha(Mathf.Min(other.Alpha, fadedAlpha));
+        }
+    }
+
+    // Whether a Unity quad (a unit square in its local XY plane) lies on the segment from one point to another.
+    static bool Blocks(Transform quad, Vector3 from, Vector3 to)
+    {
+        var ray = new Ray(from, to - from);
+        if (!new Plane(quad.forward, quad.position).Raycast(ray, out float distance)) return false;
+        if (distance >= Vector3.Distance(from, to)) return false;
+        Vector3 local = quad.InverseTransformPoint(ray.GetPoint(distance));
+        return Mathf.Abs(local.x) <= 0.5f && Mathf.Abs(local.y) <= 0.5f;
     }
 }

@@ -226,6 +226,8 @@ public class MenuEvents : MonoBehaviour
     public void HomeButton(bool home)
     {
         MainMenu = home;
+        var browser = GetComponent<RadargramBrowser>();
+        if (home && browser) browser.RestoreFaded();
         Title.text = home? "AntARctica" : radarImage.name;
         SubMenuRadar.gameObject.SetActive(!home);
         SubMenuMain.gameObject.SetActive(home);

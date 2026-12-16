@@ -20,6 +20,7 @@ public class RadarEvents : MonoBehaviour
 
     // The transparency value.
     private float alpha = 1.0f;
+    public float Alpha => alpha;
 
     // Keep the scales within range.
     private float scaleX, scaleY, scaleZ;

@@ -7,6 +7,8 @@ public class CSVReadPlot : MonoBehaviour
     public float[] scaleFactor = { 1, 1, 1 };
     public int[] columnNumbers = { 2, 5, 3 };
     public string fileRoot = "SplitByLine_All_Lines_DICE_SurfElev";
+    // Picks start hidden until they draw fast enough on the headset; Layer picks shows them.
+    public bool startHidden = true;
 
     // The prefab for the data points to be instantiated.
     public ParticleSystem PSLine;
@@ -31,6 +33,7 @@ public class CSVReadPlot : MonoBehaviour
         foreach (TextAsset file in files)
         {
             ParticleSystem newLine = Instantiate(PSLine, Parent);
+            newLine.GetComponent<ParticleSystemRenderer>().enabled = !startHidden;
             SetParticles(newLine, file);
         }
     }
@@ -73,6 +76,8 @@ public class CSVReadPlot : MonoBehaviour
 
         main.maxParticles = inRange;
         line.SetParticles(CSVPoints, inRange);
+        // The points never move, so skip simulating them every frame.
+        line.Pause();
 
         // Assign corredponding CSV line to radar images.
         Transform radarImage = RadarImages.Find(label);

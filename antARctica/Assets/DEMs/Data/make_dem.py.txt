@@ -1,0 +1,37 @@
+import numpy as np, rasterio, struct
+from rasterio.warp import reproject, Resampling
+from rasterio.transform import from_origin
+X0, X1, Y0, Y1, RES = -660000, 470000, -1470000, -380000, 4000
+nx, ny = (X1 - X0) // RES, (Y1 - Y0) // RES
+dst_t = from_origin(X0, Y1, RES, RES)  # row 0 = north (Y1); the grid stops at Y1 - ny * RES, not Y0
+def load(f):
+    out = np.full((ny, nx), np.nan, np.float32)
+    with rasterio.open(f) as s:
+        reproject(rasterio.band(s, 1), out, src_nodata=s.nodata, dst_nodata=np.nan, dst_transform=dst_t,
+                  dst_crs='EPSG:3031', resampling=Resampling.average)
+    return out[::-1]  # row 0 = south (Y0) so y increases with row
+bed = load('IBCSO_v2_bed.tif'); surf = load('IBCSO_v2_ice-surface.tif')
+thick = surf - bed
+shelf = (thick > 20) & (surf > 5) & (surf < 120) & (bed < -50)      # floating ice: thin freeboard over deep bed
+from scipy.ndimage import binary_dilation, binary_erosion, label
+# Keep the Ross Ice Shelf itself: the largest connected patch of floating ice.
+parts, count = label(shelf)
+sizes = np.bincount(parts.ravel())[1:]
+shelf = parts == (np.argmax(sizes) + 1)
+# Drop the edge cells, where 4 km averaging mixes in grounded ice and makes spikes.
+surf_shelf = np.where(binary_erosion(shelf), surf, np.nan).astype(np.float32)
+# The seafloor under the shelf only, never above -50 m: cells past the grounding line make spikes.
+cavity = shelf & (bed < -50)
+parts, count = label(cavity)
+sizes = np.bincount(parts.ravel())[1:]
+cavity = parts == (np.argmax(sizes) + 1)
+bed = np.where(cavity, bed, np.nan).astype(np.float32)
+def write(name, h):
+    with open(f'out/{name}.bytes', 'wb') as f:
+        f.write(struct.pack('<ii4f', nx, ny, X0 + RES / 2, Y1 - ny * RES + RES / 2, RES, RES)); f.write(h.astype('<f4').tobytes())
+    v = h[np.isfinite(h)]; print(name, nx, ny, 'valid', v.size, 'min/max', v.min(), v.max())
+write('IBCSO_RossIceShelf_surface', surf_shelf); write('IBCSO_Ross_bed', bed)
+import PIL.Image as I
+for n, h in [('surf', surf_shelf), ('bed', bed)]:
+    v = np.nan_to_num((h - np.nanmin(h)) / (np.nanmax(h) - np.nanmin(h)), nan=0)
+    I.fromarray((v[::-1] * 255).astype(np.uint8)).save(f'out/preview_{n}.png')

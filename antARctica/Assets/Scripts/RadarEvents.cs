@@ -20,6 +20,7 @@ public class RadarEvents : MonoBehaviour
 
     // The transparency value.
     private float alpha = 1.0f;
+    public float Alpha => alpha;
 
     // Keep the scales within range.
     private float scaleX, scaleY, scaleZ;
@@ -76,8 +77,9 @@ public class RadarEvents : MonoBehaviour
         scaleX = this.transform.localScale.x;
         scaleY = this.transform.localScale.y;
         scaleZ = this.transform.localScale.z;
-        position = this.transform.position;
-        rotation = this.transform.eulerAngles;
+        // Local, so Reset still works after the whole map has been moved.
+        position = this.transform.localPosition;
+        rotation = this.transform.localEulerAngles;
     }
 
     // Update is called once per frame
@@ -174,8 +176,8 @@ public class RadarEvents : MonoBehaviour
     // Reset the radar shape.
     public void ResetRadar()
     {
-        this.transform.position = position;
-        this.transform.rotation = Quaternion.Euler(rotation);
+        this.transform.localPosition = position;
+        this.transform.localRotation = Quaternion.Euler(rotation);
         this.transform.localScale = new Vector3(scaleX, scaleY, scaleZ);
         SetAlpha(1);
         ToggleRadar(true);
@@ -200,13 +202,17 @@ public class RadarEvents : MonoBehaviour
         grabInteractable.enabled = toggle;
         transform.GetChild(0).gameObject.SetActive(toggle);
         transform.GetChild(1).gameObject.SetActive(toggle);
-        MarkObj.gameObject.SetActive(toggle);
+        if (MarkObj.transform.parent == transform) MarkObj.gameObject.SetActive(toggle);
     }
 
     // Toggle the line.
+    public bool LineShown => CSVLine && CSVLine.GetComponent<ParticleSystemRenderer>().enabled;
+
     public void ToggleLine(bool toggle)
     {
-        if (CSVLine) CSVLine.localScale = toggle ? LineScale : new Vector3(0, 0, 0);
+        if (!CSVLine) return;
+        CSVLine.localScale = toggle ? LineScale : new Vector3(0, 0, 0);
+        CSVLine.GetComponent<ParticleSystemRenderer>().enabled = toggle;
     }
 
     public void SychronizeMenu()

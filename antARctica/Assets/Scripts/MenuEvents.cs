@@ -38,16 +38,17 @@ public class MenuEvents : MonoBehaviour
     private float scaleX;
     private float scaleY;
 
-    // The scale for calculating the text value
-    public float scale = 1000;
+    // Scene scale: one unit is 10 km horizontally (EPSG:3031 / 10 000) and 100 m vertically.
+    const float MetersPerUnitHorizontal = 10000f;
+    const float MetersPerUnitVertical = 100f;
 
     // Text objects
-    public TextMeshPro Title;
-    public TextMeshPro VerticalTMP;
-    public TextMeshPro HorizontalTMP;
-    public TextMeshPro RotationDegreeTMP;
-    public TextMeshPro TransparencyTMP;
-    public TextMeshPro MarkTMP;
+    public TMP_Text Title;
+    public TMP_Text VerticalTMP;
+    public TMP_Text HorizontalTMP;
+    public TMP_Text RotationDegreeTMP;
+    public TMP_Text TransparencyTMP;
+    public TMP_Text MarkTMP;
 
     // Radar Menu Toggle Buttons
     public Toggle RadarToggle;
@@ -93,55 +94,33 @@ public class MenuEvents : MonoBehaviour
             if (Mathf.Abs(rotationSlider.value - rounded_angle) > 0.01f)
                 rotationSlider.value = rounded_angle;
 
-            // Set scaled dimensions text
-            VerticalTMP.text = string.Format(
-                "Original:   {0} m \n" +
-                "Current:    {1} m \n" +
-                "Strain:     {2}",
-                (originalScale.y * scale).ToString(),
-                (radarImage.localScale.y * scale).ToString(),
-                (Math.Abs(originalScale.y - radarImage.localScale.y) * scale).ToString());
+            // Size readouts with the strain they imply.
+            VerticalTMP.text = StrainText(originalScale.y * MetersPerUnitVertical, radarImage.localScale.y * MetersPerUnitVertical, "m", "0");
+            HorizontalTMP.text = StrainText(originalScale.x * MetersPerUnitHorizontal / 1000, radarImage.localScale.x * MetersPerUnitHorizontal / 1000, "km", "0.0");
+            RotationDegreeTMP.text = $"{radarImage.localEulerAngles.y:0}\u00b0";
+            TransparencyTMP.text = $"{transparencySlider.value * 100:0}%";
 
-            // going to need a database for this/some spreadsheet with the values
-            HorizontalTMP.text = string.Format(
-                "Original:   {0} m \n" +
-                "Current:    {1} m \n" +
-                "Strain:     {2}",
-                (originalScale.x * scale).ToString(),
-                (radarImage.localScale.x * scale).ToString(),
-                (Math.Abs(originalScale.x - radarImage.localScale.x) * scale).ToString());
-
-            // Set rotation text
-            RotationDegreeTMP.text = string.Format("ROTATION:      {0}°", radarImage.localEulerAngles.y.ToString());
-
-            // Set rotation text
-            TransparencyTMP.text = string.Format("Transparency:      {0}%", transparencySlider.value * 100);
-
-            // Update the selected point coordinates
-            float maxX = radarImage.localScale.x * scale;
-            float maxY = radarImage.localScale.y * scale;
-            float radarX = (MarkObj.transform.localPosition.x + 0.5f) * maxX;
-            float radarY = (MarkObj.transform.localPosition.y - yOrigin) * maxY;
-            Vector2 measure;
-            if (MeasureObj.activeSelf == false) measure = new Vector2(0, 0);
-            else
-                measure = new Vector2((MeasureObj.transform.localPosition.x - MarkObj.transform.localPosition.x) * maxX,
-                (MeasureObj.transform.localPosition.y - MarkObj.transform.localPosition.y) * maxY);
-
-            if (MarkObj.transform.parent.name != "Antarctica")
+            // The selected point: distance along the radargram and depth below the ice surface.
+            if (MarkObj.transform.parent && MarkObj.transform.parent.name != "Antarctica")
             {
-                MarkTMP.text = string.Format(
-                    "{0}: ({1}, {2})\n" +
-                    "X: {3}, Y: {4}\n",
-                    MarkObj.transform.parent.name, radarX.ToString(), radarY.ToString(), maxX.ToString(), maxY.ToString());
-                if (GetMeasureMode())
-                    MarkTMP.text += string.Format("Distance: {0}m", Vector2.Distance(measure, new Vector2(0, 0)));
+                Vector3 mark = MarkObj.transform.localPosition;
+                float alongKm = (mark.x + 0.5f) * originalScale.x * MetersPerUnitHorizontal / 1000;
+                float depth = (yOrigin - mark.y) * originalScale.y * MetersPerUnitVertical;
+                MarkTMP.text = $"{MarkObj.transform.parent.name}\nAlong track   {alongKm:0.0} km\nDepth below surface   {depth:0} m";
+                if (GetMeasureMode() && MeasureObj.activeSelf)
+                {
+                    Vector3 delta = MeasureObj.transform.localPosition - mark;
+                    var meters = new Vector2(delta.x * originalScale.x * MetersPerUnitHorizontal, delta.y * originalScale.y * MetersPerUnitVertical);
+                    MarkTMP.text += $"\nDistance   {meters.magnitude:0} m   (depth change {-meters.y:0} m)";
+                }
             }
-                
             else
-                MarkTMP.text = "No selected points.";
+                MarkTMP.text = "Pinch a radargram to drop a point.";
         }
     }
+
+    static string StrainText(float original, float current, string unit, string format) =>
+        $"{original.ToString(format)} \u2192 {current.ToString(format)} {unit}   {(current - original) / original * 100:+0;-0;0}%";
 
     // Reset the original radar image transform and re-assign the new radar image.
     public void ResetRadarSelected(Transform newRadar, Vector3 newPosition, float newAlpha)
@@ -160,6 +139,7 @@ public class MenuEvents : MonoBehaviour
 
         MainMenu = false;
         RadarToggle.SetIsOnWithoutNotify(true);
+        CSVPicksToggle.SetIsOnWithoutNotify(radarImage.GetComponent<RadarEvents>().LineShown);
         SubMenuRadar.gameObject.SetActive(true);
         SubMenuMain.gameObject.SetActive(false);
     }
@@ -169,7 +149,6 @@ public class MenuEvents : MonoBehaviour
     {
         if (MainMenu)
         {
-            AllCSVPicksToggle.SetIsOnWithoutNotify(true);
             AllRadarToggle.SetIsOnWithoutNotify(true);
             foreach (Transform child in RadarImagesContainer) child.GetComponent<RadarEvents>().ResetRadar();
             MainCSVToggling();
@@ -188,6 +167,8 @@ public class MenuEvents : MonoBehaviour
     // Be aware of the file path issue! And try to keep a history...
     public void WriteButton()
     {
+        // Only save a point dropped on the selected radargram.
+        if (MarkObj.transform.parent != radarImage) return;
         RadarToggle.SetIsOnWithoutNotify(true);
         RadarToggling();
         CSVPicksToggle.SetIsOnWithoutNotify(true);
@@ -245,6 +226,8 @@ public class MenuEvents : MonoBehaviour
     public void HomeButton(bool home)
     {
         MainMenu = home;
+        var browser = GetComponent<RadargramBrowser>();
+        if (home && browser) browser.RestoreFaded();
         Title.text = home? "AntARctica" : radarImage.name;
         SubMenuRadar.gameObject.SetActive(!home);
         SubMenuMain.gameObject.SetActive(home);
@@ -284,7 +267,11 @@ public class MenuEvents : MonoBehaviour
     public void MainCSVToggling()
     {
         Vector3 newScale = AllCSVPicksToggle.isOn ? new Vector3(1, 1, 1) : new Vector3(0, 0, 0);
-        foreach (Transform child in CSVPicksContainer) child.localScale = newScale;
+        foreach (Transform child in CSVPicksContainer)
+        {
+            child.localScale = newScale;
+            if (child.TryGetComponent(out ParticleSystemRenderer picks)) picks.enabled = AllCSVPicksToggle.isOn;
+        }
         foreach (Transform child in RadarImagesContainer)
             child.GetComponent<RadarEvents>().ToggleLine(AllCSVPicksToggle.isOn);
     }

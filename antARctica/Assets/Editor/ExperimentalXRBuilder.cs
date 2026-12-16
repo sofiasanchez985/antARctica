@@ -90,7 +90,8 @@ public static class ExperimentalXRBuilder
         if (transformer) transformer.maximumScaleRatio /= MapScale;
         var ice = menu.Dems.Find(SurfaceName).GetComponent<MeshFilter>();
         var shelf = GeometryUtility.CalculateBounds(ice.sharedMesh.vertices, ice.transform.localToWorldMatrix);
-        Vector3 head = cam.transform.position;
+        // The rig tracks in Device mode, so the head starts at the camera offset, not at the editor camera's height.
+        Vector3 head = cam.transform.parent.position;
         map.position += new Vector3(head.x - shelf.center.x, head.y - BelowEye - shelf.max.y, head.z + NearEdge - shelf.min.z);
         Debug.Log($"[Experimental] Tuned for headset: unlit radargrams, {lights.Count - 1} extra lights off, HDR off, passthrough on, map scale {map.localScale.x}, shelf {shelf.size.x:F2} m wide starting {NearEdge} m ahead");
     }

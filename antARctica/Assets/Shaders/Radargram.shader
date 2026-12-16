@@ -1,5 +1,5 @@
 // Unlit, alpha-blended radargram image: the data is shown as recorded, without scene lighting.
-// _Color's alpha is the transparency slider and the fly-to fade.
+// _Color's alpha is the transparency slider and the fly-to fade. Alpha accumulates separately so passthrough sees the opacity that was set.
 Shader "antARctica/Radargram"
 {
     Properties
@@ -10,7 +10,7 @@ Shader "antARctica/Radargram"
     SubShader
     {
         Tags { "Queue" = "Transparent" "RenderType" = "Transparent" "IgnoreProjector" = "True" }
-        Blend SrcAlpha OneMinusSrcAlpha
+        Blend SrcAlpha OneMinusSrcAlpha, One OneMinusSrcAlpha
         ZWrite Off
         Pass
         {

@@ -13,7 +13,7 @@ Shader "antARctica/Terrain"
     {
         Tags { "RenderType" = "Opaque" }
         Cull Off
-        Blend [_SrcBlend] [_DstBlend]
+        Blend [_SrcBlend] [_DstBlend], One OneMinusSrcAlpha
         ZWrite [_ZWrite]
         Pass
         {

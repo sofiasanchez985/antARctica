@@ -18,7 +18,7 @@ public static class AndroidXRApkBuilder
         // Stamp the build time, so Settings > Apps shows which build is installed and each build installs as an update.
         var now = System.DateTime.Now;
         PlayerSettings.bundleVersion = now.ToString("yyyy.MM.dd.HHmm");
-        PlayerSettings.Android.bundleVersionCode = (int)(now - new System.DateTime(2026, 1, 1)).TotalMinutes;
+        PlayerSettings.Android.bundleVersionCode = (int)(System.DateTime.UtcNow - new System.DateTime(2026, 1, 1, 0, 0, 0, System.DateTimeKind.Utc)).TotalMinutes;
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
         {
             scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),

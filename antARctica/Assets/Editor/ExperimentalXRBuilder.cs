@@ -181,42 +181,82 @@ public static class ExperimentalXRBuilder
     const float OuterRadius = 163.878f; // 75°S
     const float GraticuleY = -15f;      // Below the deepest seafloor (about -1300 m).
 
+    // The default base is a disc just big enough for the shelf (about 720 km across); the menu can show the full one.
+    static readonly Vector2 ShelfBaseCentre = new Vector2(-10, -92);
+    const float ShelfBaseRadius = 72f;
+
     static GameObject BuildGraticule(Transform antarctica)
     {
         var root = new GameObject("Polar Graticule");
         root.transform.SetParent(antarctica, false);
         root.transform.localPosition = new Vector3(0, GraticuleY, 0);
+        var polar = root.AddComponent<PolarBase>();
+        polar.shelf = BuildBase(root.transform, "Shelf", ShelfBaseCentre, ShelfBaseRadius, 15);
+        polar.full = BuildBase(root.transform, "Full", Vector2.zero, OuterRadius, 30);
+        polar.ShowFull(false);
+        return root;
+    }
 
-        var vertices = new List<Vector3> { Vector3.zero };
+    // A disc of the polar grid, clipped to a circle around centre (Antarctica-frame x, z).
+    static GameObject BuildBase(Transform parent, string name, Vector2 centre, float radius, int labelStep)
+    {
+        var root = new GameObject($"{name} Base");
+        root.transform.SetParent(parent, false);
+        var c = new Vector3(centre.x, 0, centre.y);
+        bool Inside(Vector3 p) => new Vector2(p.x - centre.x, p.z - centre.y).magnitude <= radius + 0.01f;
+        Vector3 Rim(float degrees, float y) => c + Polar(radius, degrees, y);
+
+        var vertices = new List<Vector3> { c };
         var triangles = new List<int>();
         const int segments = 180;
         for (int i = 0; i <= segments; i++)
         {
-            vertices.Add(Polar(OuterRadius, i * 360f / segments, 0));
+            vertices.Add(Rim(i * 360f / segments, 0));
             if (i > 0) triangles.AddRange(new[] { 0, i, i + 1 });
         }
-        AddMesh(root.transform, "Base", vertices, triangles,
+        AddMesh(root.transform, $"{name}Disc", vertices, triangles,
             LoadOrCreate("Assets/Materials/AndroidXR/PolarBase.mat", () => new Material(Shader.Find("Sprites/Default")) { color = new Color(0.55f, 0.45f, 0.22f, 0.55f) }));
 
         vertices = new List<Vector3>();
         triangles = new List<int>();
-        foreach (var (_, radius) in Parallels)
-            for (int i = 0; i < segments; i++)
-                Strip(vertices, triangles, Polar(radius, i * 2f, 0.05f), Polar(radius, (i + 1) * 2f, 0.05f), 0.25f);
+        foreach (var (_, r) in Parallels)
+            for (int i = 0; i < 720; i++)
+            {
+                Vector3 a = Polar(r, i * 0.5f, 0.05f), b = Polar(r, (i + 1) * 0.5f, 0.05f);
+                if (Inside(a) && Inside(b)) Strip(vertices, triangles, a, b, 0.25f);
+            }
         for (int i = 0; i < segments; i++)
-            Strip(vertices, triangles, Polar(OuterRadius, i * 2f, 0.05f), Polar(OuterRadius, (i + 1) * 2f, 0.05f), 0.45f);
+            Strip(vertices, triangles, Rim(i * 2f, 0.05f), Rim((i + 1) * 2f, 0.05f), 0.45f);
         for (int lon = -165; lon <= 180; lon += 15)
-            Strip(vertices, triangles, Polar(0, lon, 0.05f), Polar(OuterRadius, lon, 0.05f), lon % 90 == 0 ? 0.3f : 0.18f);
-        AddMesh(root.transform, "Lines", vertices, triangles,
+        {
+            if (!ClipMeridian(centre, radius, lon, out float near, out float far)) continue;
+            Strip(vertices, triangles, Polar(near, lon, 0.05f), Polar(far, lon, 0.05f), lon % 90 == 0 ? 0.3f : 0.18f);
+            if (lon % labelStep == 0) Label(root.transform, LongitudeLabel(lon), Polar(far + 5, lon, 0.1f), lon + 180, 36);
+        }
+        AddMesh(root.transform, $"{name}Grid", vertices, triangles,
             LoadOrCreate("Assets/Materials/AndroidXR/PolarGrid.mat", () => new Material(Shader.Find("Sprites/Default")) { color = new Color(1, 1, 1, 0.6f) }));
 
-        // Latitude labels along 180°, facing the calving front; longitude labels around the rim, top towards the pole.
-        foreach (var (lat, radius) in Parallels)
-            Label(root.transform, $"{lat}\u00b0S", Polar(radius, 180, 0.1f) + new Vector3(3, 0, 1.5f), 0, 22);
-        for (int lon = -150; lon <= 180; lon += 30)
-            Label(root.transform, LongitudeLabel(lon), Polar(OuterRadius + 5, lon, 0.1f), lon + 180, 36);
-        Label(root.transform, "South Pole", new Vector3(0, 0.1f, -2.5f), 0, 22);
+        // Latitude labels along 180°, facing the calving front; longitude labels at the rim, top towards the pole.
+        foreach (var (lat, r) in Parallels)
+        {
+            Vector3 at = Polar(r, 180, 0.1f) + new Vector3(3, 0, 1.5f);
+            if (Inside(at)) Label(root.transform, $"{lat}\u00b0S", at, 0, 22);
+        }
+        if (Inside(Vector3.zero)) Label(root.transform, "South Pole", new Vector3(0, 0.1f, -2.5f), 0, 22);
         return root;
+    }
+
+    // The part of a meridian (a ray from the pole, out to 75°S) inside a circle: solve |t u - c| = r.
+    static bool ClipMeridian(Vector2 centre, float radius, float lonDegrees, out float near, out float far)
+    {
+        float lon = lonDegrees * Mathf.Deg2Rad;
+        float b = Mathf.Sin(lon) * centre.x + Mathf.Cos(lon) * centre.y;
+        float disc = b * b - centre.sqrMagnitude + radius * radius;
+        near = far = 0;
+        if (disc < 0) return false;
+        near = Mathf.Max(0, b - Mathf.Sqrt(disc));
+        far = Mathf.Min(OuterRadius, b + Mathf.Sqrt(disc));
+        return far - near > 0.01f;
     }
 
     static Vector3 Polar(float radius, float lonDegrees, float y)
@@ -351,6 +391,8 @@ public static class ExperimentalXRBuilder
         Text(layers, "Depth Plane Hint", "Line a reflector up across radargrams.\nThe Beardmore Basal Body sits near 316 m.", 6, TextDim, 170, 138, 140, 20);
         Section(layers, "SCENE", 170, 166);
         Button(layers, "Reset All Button", "Reset all radargrams", 170, 178, 138, 18, b => UnityEventTools.AddVoidPersistentListener(b.onClick, menu.ResetButton));
+        float y2 = 202;
+        Switch(layers, "Full Polar Base Toggle", "Full polar base", 170, ref y2, false, t => UnityEventTools.AddPersistentListener(t.onValueChanged, graticule.GetComponent<PolarBase>().ShowFull));
 
         // Radargram browser.
         var browser = menu.gameObject.GetComponent<RadargramBrowser>();
@@ -740,6 +782,8 @@ public static class ExperimentalXRBuilder
             Capture(cam, Path.Combine(folder, file), 1600, 1600);
         }
         Top("top-shelf.png", new Vector3(-9.5f, 0, -91f), 55);
+        Top("top-shelf-base.png", new Vector3(ShelfBaseCentre.x, 0, ShelfBaseCentre.y), ShelfBaseRadius + 10);
+        Object.FindAnyObjectByType<PolarBase>(FindObjectsInactive.Include).ShowFull(true);
         Top("top-polar-base.png", Vector3.zero, OuterRadius + 14);
         Object.DestroyImmediate(cam.gameObject);
     }

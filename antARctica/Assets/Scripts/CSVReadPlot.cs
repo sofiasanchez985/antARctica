@@ -7,8 +7,6 @@ public class CSVReadPlot : MonoBehaviour
     public float[] scaleFactor = { 1, 1, 1 };
     public int[] columnNumbers = { 2, 5, 3 };
     public string fileRoot = "SplitByLine_All_Lines_DICE_SurfElev";
-    // Draw every stride-th point: all ~600k surface picks are too many particles for a headset to draw each frame.
-    public int stride = 10;
 
     // The prefab for the data points to be instantiated.
     public ParticleSystem PSLine;
@@ -47,15 +45,15 @@ public class CSVReadPlot : MonoBehaviour
         string label = data[1].Split(","[0])[0];
 
         // Setting the default behavior of the particle system.
-        ParticleSystem.Particle[] CSVPoints = new ParticleSystem.Particle[(data.Length - 2) / stride + 1];
+        ParticleSystem.Particle[] CSVPoints = new ParticleSystem.Particle[data.Length - 1];
         var main = line.main;
-        line.Emit(CSVPoints.Length);
+        line.Emit(data.Length - 1);
         line.GetParticles(CSVPoints);
         int inRange = 0;
 
         // Set the particle position and the color.
         // Ignore the first line which is the name of the columns.
-        for (int i = 1; i < data.Length - 1; i += stride)
+        for (int i = 1; i < data.Length - 1; i++)
         {
             // Get and compute the coordinates.
             string[] coords = data[i].Split(","[0]);

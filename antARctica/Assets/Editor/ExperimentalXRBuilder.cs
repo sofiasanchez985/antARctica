@@ -42,6 +42,7 @@ public static class ExperimentalXRBuilder
         var depthPlane = BuildDepthPlane(menu.Antarctica);
         var graticule = BuildGraticule(menu.Antarctica);
         BuildMenu(menu, depthPlane, graticule);
+        TuneForHeadset(menu);
         Verify(menu);
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
@@ -54,6 +55,26 @@ public static class ExperimentalXRBuilder
         Build();
         Screenshots();
         TopViews();
+    }
+
+    // ---------- Headset performance and placement ----------
+
+    const float MapPushBack = 0.9f; // About 3 ft further away than the HoloLens layout, which started right in front of the face.
+
+    static void TuneForHeadset(MenuEvents menu)
+    {
+        // The Standard shader lit by six directional lights was the radargrams' only use of scene lighting.
+        var radar = AssetDatabase.LoadAssetAtPath<Material>("Assets/Materials/RadarImages/Radar_Mat.mat");
+        radar.shader = Shader.Find("antARctica/Radargram");
+        radar.renderQueue = (int)RenderQueue.Transparent;
+        EditorUtility.SetDirty(radar);
+        var lights = Object.FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None)
+            .Where(l => l.type == LightType.Directional).OrderBy(l => l.name).ToList();
+        foreach (var light in lights.Skip(1)) light.gameObject.SetActive(false);
+        // HDR makes the built-in pipeline render to an extra buffer and copy it every frame.
+        Camera.main.allowHDR = false;
+        menu.Antarctica.position += Vector3.forward * MapPushBack;
+        Debug.Log($"[Experimental] Tuned for headset: unlit radargrams, {lights.Count - 1} extra lights off, HDR off, map {MapPushBack} m further");
     }
 
     // ---------- Terrain ----------

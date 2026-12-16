@@ -206,6 +206,8 @@ public class RadarEvents : MonoBehaviour
     }
 
     // Toggle the line.
+    public bool LineShown => CSVLine && CSVLine.GetComponent<ParticleSystemRenderer>().enabled;
+
     public void ToggleLine(bool toggle)
     {
         if (!CSVLine) return;

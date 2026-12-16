@@ -139,6 +139,7 @@ public class MenuEvents : MonoBehaviour
 
         MainMenu = false;
         RadarToggle.SetIsOnWithoutNotify(true);
+        CSVPicksToggle.SetIsOnWithoutNotify(radarImage.GetComponent<RadarEvents>().LineShown);
         SubMenuRadar.gameObject.SetActive(true);
         SubMenuMain.gameObject.SetActive(false);
     }

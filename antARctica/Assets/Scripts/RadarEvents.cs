@@ -208,7 +208,9 @@ public class RadarEvents : MonoBehaviour
     // Toggle the line.
     public void ToggleLine(bool toggle)
     {
-        if (CSVLine) CSVLine.localScale = toggle ? LineScale : new Vector3(0, 0, 0);
+        if (!CSVLine) return;
+        CSVLine.localScale = toggle ? LineScale : new Vector3(0, 0, 0);
+        CSVLine.GetComponent<ParticleSystemRenderer>().enabled = toggle;
     }
 
     public void SychronizeMenu()

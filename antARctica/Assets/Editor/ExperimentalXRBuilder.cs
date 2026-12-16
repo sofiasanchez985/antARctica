@@ -13,6 +13,7 @@ using UnityEngine.Rendering;
 using UnityEngine.UI;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Transformers;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 
 // experimental-xr: placeholder IBCSO v2 terrain, a redesigned menu, a depth plane and a radargram browser.
@@ -60,7 +61,9 @@ public static class ExperimentalXRBuilder
 
     // ---------- Headset performance and placement ----------
 
-    const float MapPushBack = 0.9f; // About 3 ft further away than the HoloLens layout, which started right in front of the face.
+    const float MapScale = 0.1f;  // A tenth of the HoloLens size, so the whole shelf sits in front of the wearer.
+    const float NearEdge = 0.9f;  // About 3 ft from the eyes to the shelf's near edge.
+    const float BelowEye = 0.35f; // Ice surface height below the eyes.
 
     static void TuneForHeadset(MenuEvents menu)
     {
@@ -80,8 +83,16 @@ public static class ExperimentalXRBuilder
         cam.backgroundColor = Color.clear;
         if (!cam.GetComponent<ARCameraManager>()) cam.gameObject.AddComponent<ARCameraManager>();
         if (!Object.FindAnyObjectByType<ARSession>(FindObjectsInactive.Include)) new GameObject("AR Session", typeof(ARSession));
-        menu.Antarctica.position += Vector3.forward * MapPushBack;
-        Debug.Log($"[Experimental] Tuned for headset: unlit radargrams, {lights.Count - 1} extra lights off, HDR off, passthrough on, map {MapPushBack} m further");
+        var map = menu.Antarctica;
+        map.localScale *= MapScale;
+        // Two-handed scaling can still bring the map back up to its old size.
+        var transformer = map.GetComponent<XRGeneralGrabTransformer>();
+        if (transformer) transformer.maximumScaleRatio /= MapScale;
+        var ice = menu.Dems.Find(SurfaceName).GetComponent<MeshFilter>();
+        var shelf = GeometryUtility.CalculateBounds(ice.sharedMesh.vertices, ice.transform.localToWorldMatrix);
+        Vector3 head = cam.transform.position;
+        map.position += new Vector3(head.x - shelf.center.x, head.y - BelowEye - shelf.max.y, head.z + NearEdge - shelf.min.z);
+        Debug.Log($"[Experimental] Tuned for headset: unlit radargrams, {lights.Count - 1} extra lights off, HDR off, passthrough on, map scale {map.localScale.x}, shelf {shelf.size.x:F2} m wide starting {NearEdge} m ahead");
     }
 
     // ---------- Terrain ----------
@@ -404,7 +415,7 @@ public static class ExperimentalXRBuilder
         Section(layers, "LAYERS", 12, 72);
         float y = 84;
         menu.AllRadarToggle = Switch(layers, "All Radar Image Toggle", "Radargrams", 12, ref y, true, t => UnityEventTools.AddVoidPersistentListener(t.onValueChanged, menu.MainRadarToggling));
-        menu.AllCSVPicksToggle = Switch(layers, "All CSV Picks Toggle", "Layer picks", 12, ref y, true, t => UnityEventTools.AddVoidPersistentListener(t.onValueChanged, menu.MainCSVToggling));
+        menu.AllCSVPicksToggle = Switch(layers, "All CSV Picks Toggle", "Layer picks", 12, ref y, false, t => UnityEventTools.AddVoidPersistentListener(t.onValueChanged, menu.MainCSVToggling));
         Switch(layers, "Surface DEM Toggle", "Ice-shelf surface", 12, ref y, true, t => UnityEventTools.AddStringPersistentListener(t.onValueChanged, menu.DemToggle, SurfaceName));
         Switch(layers, "Base DEM Toggle", "Seafloor below the shelf", 12, ref y, true, t => UnityEventTools.AddStringPersistentListener(t.onValueChanged, menu.DemToggle, BedName));
         Switch(layers, "Depth Plane Toggle", "Depth plane", 12, ref y, false, t => UnityEventTools.AddPersistentListener(t.onValueChanged, depthPlane.SetVisible));

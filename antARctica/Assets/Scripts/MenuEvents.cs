@@ -148,7 +148,6 @@ public class MenuEvents : MonoBehaviour
     {
         if (MainMenu)
         {
-            AllCSVPicksToggle.SetIsOnWithoutNotify(true);
             AllRadarToggle.SetIsOnWithoutNotify(true);
             foreach (Transform child in RadarImagesContainer) child.GetComponent<RadarEvents>().ResetRadar();
             MainCSVToggling();
@@ -267,7 +266,11 @@ public class MenuEvents : MonoBehaviour
     public void MainCSVToggling()
     {
         Vector3 newScale = AllCSVPicksToggle.isOn ? new Vector3(1, 1, 1) : new Vector3(0, 0, 0);
-        foreach (Transform child in CSVPicksContainer) child.localScale = newScale;
+        foreach (Transform child in CSVPicksContainer)
+        {
+            child.localScale = newScale;
+            if (child.TryGetComponent(out ParticleSystemRenderer picks)) picks.enabled = AllCSVPicksToggle.isOn;
+        }
         foreach (Transform child in RadarImagesContainer)
             child.GetComponent<RadarEvents>().ToggleLine(AllCSVPicksToggle.isOn);
     }

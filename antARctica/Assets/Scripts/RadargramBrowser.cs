@@ -12,7 +12,7 @@ public class RadargramBrowser : MonoBehaviour
     public float fadedAlpha = 0.15f;
 
     Coroutine flight;
-    readonly List<(RadarEvents radar, float alpha)> faded = new List<(RadarEvents, float)>();
+    readonly List<(RadarEvents radar, float alpha, float fade)> faded = new List<(RadarEvents, float, float)>();
 
     public void FlyTo(Transform radar)
     {
@@ -55,8 +55,9 @@ public class RadargramBrowser : MonoBehaviour
 
     public void RestoreFaded()
     {
-        foreach (var (radar, alpha) in faded)
-            if (radar) radar.SetAlpha(alpha);
+        // Leave any radargram whose transparency the user has changed since it was faded.
+        foreach (var (radar, alpha, fade) in faded)
+            if (radar && Mathf.Approximately(radar.Alpha, fade)) radar.SetAlpha(alpha);
         faded.Clear();
     }
 
@@ -74,8 +75,9 @@ public class RadargramBrowser : MonoBehaviour
                 for (int j = -1; j <= 1 && !blocks; j++)
                     blocks = Blocks(quad, eye, target.TransformPoint(new Vector3(i / 4f - 0.5f, j * 0.3f, 0)));
             if (!blocks) continue;
-            faded.Add((other, other.Alpha));
-            other.SetAlpha(Mathf.Min(other.Alpha, fadedAlpha));
+            float fade = Mathf.Min(other.Alpha, fadedAlpha);
+            faded.Add((other, other.Alpha, fade));
+            other.SetAlpha(fade);
         }
     }
 
